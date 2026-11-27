@@ -147,9 +147,25 @@ function audio(){
       SND.ac = new AC(); SND.master = SND.ac.createGain(); SND.master.gain.value = 0.5; SND.master.connect(SND.ac.destination);
     } catch (e) { SND.ac = null; return null; }
   }
-  if (SND.ac.state === 'suspended'){ try { SND.ac.resume(); } catch (e) {} }
+  if (SND.ac.state !== 'running'){ try { SND.ac.resume(); } catch (e) {} }
   return SND.ac;
 }
+/* Phones only let a page start sound from a real tap, and an iPhone on silent mutes this kind of sound.
+   So on every tap: wake the sound system, and tell the phone this is game audio that should be heard. */
+var SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+function unlock(){
+  if (!SND.on) return;
+  var ac = audio(); if (!ac) return;
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) {}
+  try { var b = ac.createBuffer(1, 1, 22050), src = ac.createBufferSource(); src.buffer = b; src.connect(ac.destination); src.start(0); } catch (e) {}
+  try {
+    if (!navigator.audioSession){
+      if (!SND.el){ SND.el = new Audio(SILENT); SND.el.loop = true; SND.el.setAttribute('playsinline', ''); }
+      if (SND.el.paused){ var pr = SND.el.play(); if (pr && pr.catch) pr.catch(function(){}); }
+    }
+  } catch (e) {}
+}
+['touchend', 'click', 'keydown'].forEach(function(t){ document.addEventListener(t, unlock, true); });
 function tone(f1, f2, dur, type, vol, delay){
   var ac = audio(); if (!ac) return;
   try {
@@ -628,7 +644,12 @@ $('#veil-btn').addEventListener('click', function(){ audio(); if (cur().over) ne
 function soundBtn(){ $('#sound').setAttribute('aria-pressed', SND.on); $('#sound').setAttribute('aria-label', SND.on ? 'Sound effects on' : 'Sound effects off'); }
 $('#sound').addEventListener('click', function(){
   SND.on = !SND.on; store.set('qa-sound', SND.on); soundBtn();
-  if (SND.on){ audio(); SFX.bonus(); } else if (SND.ac){ try { SND.ac.suspend(); } catch (e) {} }
+  if (SND.on){ unlock(); SFX.bonus(); }
+  else {
+    if (SND.ac){ try { SND.ac.suspend(); } catch (e) {} }
+    if (SND.el){ try { SND.el.pause(); } catch (e) {} }
+    try { if (navigator.audioSession) navigator.audioSession.type = 'auto'; } catch (e) {}
+  }
 });
 soundBtn();
 $('#pause').addEventListener('click', togglePause);
